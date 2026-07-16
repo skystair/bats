@@ -1,0 +1,25 @@
+# 忽略keil编译文件
+*.bak
+*.log
+*.o
+*.d
+*.crf
+*.uvguix.*
+
+# 忽略所有 .log 文件
+*.log
+
+# 忽略所有 .tmp 和 .temp 临时文件
+*.tmp
+*.temp
+
+# 忽略 Python 编译文件
+__pycache__/
+*.pyc
+
+# 忽略 Node.js 依赖目录
+node_modules/
+
+# 忽略操作系统文件
+.DS_Store
+Thumbs.db
