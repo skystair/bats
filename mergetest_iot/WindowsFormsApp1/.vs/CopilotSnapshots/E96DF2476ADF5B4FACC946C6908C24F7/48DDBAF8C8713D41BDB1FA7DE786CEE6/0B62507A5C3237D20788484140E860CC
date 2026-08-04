@@ -1,0 +1,203 @@
+﻿namespace WindowsFormsApp1
+{
+    partial class Form1
+    {
+        /// <summary>
+        /// 必需的设计器变量。
+        /// </summary>
+        private System.ComponentModel.IContainer components = null;
+
+        // UI controls
+        private System.Windows.Forms.GroupBox groupBoxLeft;
+        private System.Windows.Forms.Panel panelLeftDrop;
+        private System.Windows.Forms.Label lblLeftDropText;
+        private System.Windows.Forms.Label lblLeftPath;
+        private System.Windows.Forms.Button btnLeftBrowse;
+        private System.Windows.Forms.Label lblLeftOffset;
+        private System.Windows.Forms.NumericUpDown nudLeftOffset;
+
+        private System.Windows.Forms.GroupBox groupBoxRight;
+        private System.Windows.Forms.Panel panelRightDrop;
+        private System.Windows.Forms.Label lblRightDropText;
+        private System.Windows.Forms.Label lblRightPath;
+        private System.Windows.Forms.Button btnRightBrowse;
+        private System.Windows.Forms.Label lblRightOffset;
+        private System.Windows.Forms.NumericUpDown nudRightOffset;
+
+        private System.Windows.Forms.Button btnGenerate;
+        private System.Windows.Forms.OpenFileDialog openFileDialog1;
+        private System.Windows.Forms.SaveFileDialog saveFileDialog1;
+        private System.Windows.Forms.FolderBrowserDialog folderBrowserDialog1;
+
+        /// <summary>
+        /// 清理所有正在使用的资源。
+        /// </summary>
+        /// <param name="disposing">如果应释放托管资源，为 true；否则为 false。</param>
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && (components != null))
+            {
+                components.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        #region Windows 窗体设计器生成的代码
+
+        /// <summary>
+        /// 设计器支持所需的方法 - 不要修改
+        /// 使用代码编辑器修改此方法的内容。
+        /// </summary>
+        private void InitializeComponent()
+        {
+            this.components = new System.ComponentModel.Container();
+            this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
+            this.ClientSize = new System.Drawing.Size(800, 450);
+            this.Text = "MergeTool";
+
+            this.groupBoxLeft = new System.Windows.Forms.GroupBox();
+            this.panelLeftDrop = new System.Windows.Forms.Panel();
+            this.lblLeftDropText = new System.Windows.Forms.Label();
+            this.lblLeftPath = new System.Windows.Forms.Label();
+            this.btnLeftBrowse = new System.Windows.Forms.Button();
+            this.lblLeftOffset = new System.Windows.Forms.Label();
+            this.nudLeftOffset = new System.Windows.Forms.NumericUpDown();
+
+            this.groupBoxRight = new System.Windows.Forms.GroupBox();
+            this.panelRightDrop = new System.Windows.Forms.Panel();
+            this.lblRightDropText = new System.Windows.Forms.Label();
+            this.lblRightPath = new System.Windows.Forms.Label();
+            this.btnRightBrowse = new System.Windows.Forms.Button();
+            this.lblRightOffset = new System.Windows.Forms.Label();
+            this.nudRightOffset = new System.Windows.Forms.NumericUpDown();
+
+            this.btnGenerate = new System.Windows.Forms.Button();
+            this.openFileDialog1 = new System.Windows.Forms.OpenFileDialog();
+            this.saveFileDialog1 = new System.Windows.Forms.SaveFileDialog();
+            this.folderBrowserDialog1 = new System.Windows.Forms.FolderBrowserDialog();
+
+            // 
+            // groupBoxLeft
+            // 
+            this.groupBoxLeft.Text = "文件 A";
+            this.groupBoxLeft.Location = new System.Drawing.Point(12, 12);
+            this.groupBoxLeft.Size = new System.Drawing.Size(370, 360);
+
+            // panelLeftDrop
+            this.panelLeftDrop.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
+            this.panelLeftDrop.AllowDrop = true;
+            this.panelLeftDrop.Location = new System.Drawing.Point(12, 24);
+            this.panelLeftDrop.Size = new System.Drawing.Size(346, 220);
+            this.panelLeftDrop.BackColor = System.Drawing.Color.WhiteSmoke;
+            this.panelLeftDrop.DragEnter += new System.Windows.Forms.DragEventHandler(this.panelLeftDrop_DragEnter);
+            this.panelLeftDrop.DragDrop += new System.Windows.Forms.DragEventHandler(this.panelLeftDrop_DragDrop);
+
+            this.lblLeftDropText.AutoSize = true;
+            this.lblLeftDropText.Text = "把 .hex 或 .bin 文件拖到此处";
+            this.lblLeftDropText.Location = new System.Drawing.Point(40, 90);
+
+            this.panelLeftDrop.Controls.Add(this.lblLeftDropText);
+
+            // lblLeftPath
+            this.lblLeftPath.AutoSize = true;
+            this.lblLeftPath.Location = new System.Drawing.Point(12, 250);
+            this.lblLeftPath.Size = new System.Drawing.Size(320, 20);
+            this.lblLeftPath.Text = "未加载文件";
+
+            // btnLeftBrowse
+            this.btnLeftBrowse.Text = "浏览...";
+            this.btnLeftBrowse.Location = new System.Drawing.Point(12, 280);
+            this.btnLeftBrowse.Size = new System.Drawing.Size(80, 28);
+            this.btnLeftBrowse.Click += new System.EventHandler(this.btnLeftBrowse_Click);
+
+            // lblLeftOffset
+            this.lblLeftOffset.AutoSize = true;
+            this.lblLeftOffset.Location = new System.Drawing.Point(110, 285);
+            this.lblLeftOffset.Text = "偏移 (Hex):";
+
+            // nudLeftOffset
+            this.nudLeftOffset.Location = new System.Drawing.Point(185, 282);
+            this.nudLeftOffset.Size = new System.Drawing.Size(160, 26);
+            this.nudLeftOffset.Hexadecimal = true;
+            this.nudLeftOffset.Maximum = new decimal(new int[] { -1, 255, 255, 0 });
+            this.nudLeftOffset.ValueChanged += new System.EventHandler(this.nudLeftOffset_ValueChanged);
+
+            this.groupBoxLeft.Controls.Add(this.panelLeftDrop);
+            this.groupBoxLeft.Controls.Add(this.lblLeftPath);
+            this.groupBoxLeft.Controls.Add(this.btnLeftBrowse);
+            this.groupBoxLeft.Controls.Add(this.lblLeftOffset);
+            this.groupBoxLeft.Controls.Add(this.nudLeftOffset);
+
+            // 
+            // groupBoxRight
+            // 
+            this.groupBoxRight.Text = "文件 B";
+            this.groupBoxRight.Location = new System.Drawing.Point(402, 12);
+            this.groupBoxRight.Size = new System.Drawing.Size(370, 360);
+
+            // panelRightDrop
+            this.panelRightDrop.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
+            this.panelRightDrop.AllowDrop = true;
+            this.panelRightDrop.Location = new System.Drawing.Point(12, 24);
+            this.panelRightDrop.Size = new System.Drawing.Size(346, 220);
+            this.panelRightDrop.BackColor = System.Drawing.Color.WhiteSmoke;
+            this.panelRightDrop.DragEnter += new System.Windows.Forms.DragEventHandler(this.panelRightDrop_DragEnter);
+            this.panelRightDrop.DragDrop += new System.Windows.Forms.DragEventHandler(this.panelRightDrop_DragDrop);
+
+            this.lblRightDropText.AutoSize = true;
+            this.lblRightDropText.Text = "把 .hex 或 .bin 文件拖到此处";
+            this.lblRightDropText.Location = new System.Drawing.Point(40, 90);
+
+            this.panelRightDrop.Controls.Add(this.lblRightDropText);
+
+            // lblRightPath
+            this.lblRightPath.AutoSize = true;
+            this.lblRightPath.Location = new System.Drawing.Point(12, 250);
+            this.lblRightPath.Size = new System.Drawing.Size(320, 20);
+            this.lblRightPath.Text = "未加载文件";
+
+            // btnRightBrowse
+            this.btnRightBrowse.Text = "浏览...";
+            this.btnRightBrowse.Location = new System.Drawing.Point(12, 280);
+            this.btnRightBrowse.Size = new System.Drawing.Size(80, 28);
+            this.btnRightBrowse.Click += new System.EventHandler(this.btnRightBrowse_Click);
+
+            // lblRightOffset
+            this.lblRightOffset.AutoSize = true;
+            this.lblRightOffset.Location = new System.Drawing.Point(110, 285);
+            this.lblRightOffset.Text = "偏移 (Hex):";
+
+            // nudRightOffset
+            this.nudRightOffset.Location = new System.Drawing.Point(185, 282);
+            this.nudRightOffset.Size = new System.Drawing.Size(160, 26);
+            this.nudRightOffset.Hexadecimal = true;
+            this.nudRightOffset.Maximum = new decimal(new int[] { -1, 255, 255, 0 });
+            this.nudRightOffset.ValueChanged += new System.EventHandler(this.nudRightOffset_ValueChanged);
+
+            this.groupBoxRight.Controls.Add(this.panelRightDrop);
+            this.groupBoxRight.Controls.Add(this.lblRightPath);
+            this.groupBoxRight.Controls.Add(this.btnRightBrowse);
+            this.groupBoxRight.Controls.Add(this.lblRightOffset);
+            this.groupBoxRight.Controls.Add(this.nudRightOffset);
+
+            // btnGenerate
+            this.btnGenerate.Text = "生成";
+            this.btnGenerate.Location = new System.Drawing.Point(350, 390);
+            this.btnGenerate.Size = new System.Drawing.Size(100, 36);
+            this.btnGenerate.Enabled = false;
+            this.btnGenerate.Click += new System.EventHandler(this.btnGenerate_Click);
+
+            // openFileDialog
+            this.openFileDialog1.Filter = "Hex or Bin|*.hex;*.bin|Hex files|*.hex|Bin files|*.bin|All files|*.*";
+            this.saveFileDialog1.Filter = "Intel HEX|*.hex|All files|*.*";
+
+            // add controls
+            this.Controls.Add(this.groupBoxLeft);
+            this.Controls.Add(this.groupBoxRight);
+            this.Controls.Add(this.btnGenerate);
+        }
+
+        #endregion
+    }
+}
+

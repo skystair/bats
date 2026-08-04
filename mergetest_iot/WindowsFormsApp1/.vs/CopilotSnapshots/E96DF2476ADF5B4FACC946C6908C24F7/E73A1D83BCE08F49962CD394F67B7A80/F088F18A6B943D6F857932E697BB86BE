@@ -1,0 +1,402 @@
+﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Data;
+using System.Drawing;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace WindowsFormsApp1
+{
+    public partial class Form1 : Form
+    {
+        private string leftPath;
+        private string rightPath;
+
+        public Form1()
+        {
+            InitializeComponent();
+            if (txtLeftPath != null) txtLeftPath.Text = string.Empty;
+            if (txtRightPath != null) txtRightPath.Text = string.Empty;
+        }
+
+        private void panelLeftDrop_DragEnter(object sender, DragEventArgs e)
+        {
+            if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy;
+        }
+
+        private void panelLeftDrop_DragDrop(object sender, DragEventArgs e)
+        {
+            var files = (string[])e.Data.GetData(DataFormats.FileDrop);
+            if (files?.Length > 0) LoadLeftFile(files[0]);
+        }
+
+        private void panelRightDrop_DragEnter(object sender, DragEventArgs e)
+        {
+            if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy;
+        }
+
+        private void panelRightDrop_DragDrop(object sender, DragEventArgs e)
+        {
+            var files = (string[])e.Data.GetData(DataFormats.FileDrop);
+            if (files?.Length > 0) LoadRightFile(files[0]);
+        }
+
+        private void btnLeftBrowse_Click(object sender, EventArgs e)
+        {
+            if (openFileDialog1.ShowDialog() == DialogResult.OK) LoadLeftFile(openFileDialog1.FileName);
+        }
+
+        private void btnRightBrowse_Click(object sender, EventArgs e)
+        {
+            if (openFileDialog1.ShowDialog() == DialogResult.OK) LoadRightFile(openFileDialog1.FileName);
+        }
+
+        private void checkBox_IOTen_CheckedChanged(object sender, EventArgs e)
+        {
+            // recompute right CRC/address display when toggling
+            if (!string.IsNullOrEmpty(rightPath))
+            {
+                try
+                {
+                    Dictionary<uint, byte> mem; uint crc; uint crcAddr;
+                    ComputeMemCrcAndAddr(rightPath, (uint)nudRightOffset.Value, out mem, out crc, out crcAddr);
+                    txtRightCrc.Text = crc.ToString("X8");
+                    txtRightCrcAddr.Text = "0x" + crcAddr.ToString("X8");
+                }
+                catch { }
+            }
+        }
+
+        private void nudLeftOffset_ValueChanged(object sender, EventArgs e)
+        {
+            if (!string.IsNullOrEmpty(leftPath))
+            {
+                try
+                {
+                    Dictionary<uint, byte> mem; uint crc; uint crcAddr;
+                    ComputeMemCrcAndAddr(leftPath, (uint)nudLeftOffset.Value, out mem, out crc, out crcAddr);
+                    txtLeftCrc.Text = crc.ToString("X8");
+                    txtLeftCrcAddr.Text = "0x" + crcAddr.ToString("X8");
+                }
+                catch { }
+            }
+        }
+
+        private void nudRightOffset_ValueChanged(object sender, EventArgs e)
+        {
+            if (!string.IsNullOrEmpty(rightPath))
+            {
+                try
+                {
+                    Dictionary<uint, byte> mem; uint crc; uint crcAddr;
+                    ComputeMemCrcAndAddr(rightPath, (uint)nudRightOffset.Value, out mem, out crc, out crcAddr);
+                    txtRightCrc.Text = crc.ToString("X8");
+                    txtRightCrcAddr.Text = "0x" + crcAddr.ToString("X8");
+                }
+                catch { }
+            }
+        }
+
+        private void LoadLeftFile(string path)
+        {
+            leftPath = path;
+            if (txtLeftPath != null) txtLeftPath.Text = path;
+            else lblLeftPath.Text = path;
+            // enable offset only for bin
+            var ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
+            nudLeftOffset.Enabled = (ext == ".bin");
+            // compute CRC and CRC address
+            Dictionary<uint, byte> mem; uint crc; uint crcAddr;
+            ComputeMemCrcAndAddr(leftPath, (uint)nudLeftOffset.Value, out mem, out crc, out crcAddr);
+            txtLeftCrc.Text = crc.ToString("X8");
+            txtLeftCrcAddr.Text = "0x" + crcAddr.ToString("X8");
+            UpdateGenerateEnabled();
+        }
+
+        private void LoadRightFile(string path)
+        {
+            rightPath = path;
+            if (txtRightPath != null) txtRightPath.Text = path;
+            else lblRightPath.Text = path;
+            var ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
+            nudRightOffset.Enabled = (ext == ".bin");
+            Dictionary<uint, byte> mem; uint crc; uint crcAddr;
+            ComputeMemCrcAndAddr(rightPath, (uint)nudRightOffset.Value, out mem, out crc, out crcAddr);
+            txtRightCrc.Text = crc.ToString("X8");
+            txtRightCrcAddr.Text = "0x" + crcAddr.ToString("X8");
+            UpdateGenerateEnabled();
+        }
+
+        private void btnLeftClear_Click(object sender, EventArgs e)
+        {
+            leftPath = null; if (txtLeftPath != null) txtLeftPath.Text = string.Empty; else lblLeftPath.Text = "未加载文件"; txtLeftCrc.Text = string.Empty; txtLeftCrcAddr.Text = string.Empty; nudLeftOffset.Enabled = false; UpdateGenerateEnabled();
+        }
+
+        private void btnRightClear_Click(object sender, EventArgs e)
+        {
+            rightPath = null; if (txtRightPath != null) txtRightPath.Text = string.Empty; else lblRightPath.Text = "未加载文件"; txtRightCrc.Text = string.Empty; txtRightCrcAddr.Text = string.Empty; nudRightOffset.Enabled = false; UpdateGenerateEnabled();
+        }
+
+        private void UpdateGenerateEnabled()
+        {
+            btnGenerate.Enabled = !string.IsNullOrEmpty(leftPath) || !string.IsNullOrEmpty(rightPath);
+        }
+
+        private void btnGenerate_Click(object sender, EventArgs e)
+        {
+            try
+            {
+                // prepare mems and CRC info
+                Dictionary<uint, byte> leftMem = null, rightMem = null;
+                uint leftCrc = 0, rightCrc = 0;
+                uint leftCrcAddr = 0, rightCrcAddr = 0;
+                if (!string.IsNullOrEmpty(leftPath)) ComputeMemCrcAndAddr(leftPath, (uint)nudLeftOffset.Value, out leftMem, out leftCrc, out leftCrcAddr);
+                if (!string.IsNullOrEmpty(rightPath)) ComputeMemCrcAndAddr(rightPath, (uint)nudRightOffset.Value, out rightMem, out rightCrc, out rightCrcAddr);
+
+                // Precompute right data span and pad needed if IOTen
+                uint rightDataLen = 0;
+                uint rightPadNeeded = 0;
+                uint rightStart = 0, rightLast = 0;
+                if (rightMem != null && rightMem.Count > 0)
+                {
+                    var rkeys = rightMem.Keys.OrderBy(k => k).ToArray();
+                    rightStart = rkeys.First();
+                    rightLast = rkeys.Last();
+                    // data length in bytes covering span (includes gaps)
+                    rightDataLen = rightLast - rightStart + 1;
+                    rightPadNeeded = (uint)((128 - (rightDataLen % 128)) % 128);
+                }
+
+                // validate address overlap between original data regions.
+                // compute expected extents after injection/padding for each side
+                if (leftMem != null && rightMem != null && leftMem.Count > 0 && rightMem.Count > 0)
+                {
+                    uint leftMin = leftMem.Keys.Min(); uint leftMax = leftMem.Keys.Max();
+                    uint rightMin = rightMem.Keys.Min(); uint rightMax = rightMem.Keys.Max();
+
+                    // expected extent after left injection (left always uses +0x20 rule)
+                    uint leftExtent = leftMax + 0x20;
+
+                    // expected extent after right injection depends on IOTen
+                    uint rightExtent;
+                if (checkBox_IOT != null && checkBox_IOT.Checked)
+                    {
+                        uint fileLen = rightDataLen;
+                        uint padNeeded = rightPadNeeded;
+                        rightExtent = rightMax + padNeeded + 8; // pad + 4 bytes length + 4 bytes crc
+                    }
+                    else
+                    {
+                        rightExtent = rightMax + 0x20;
+                    }
+
+                    // check overlap
+                    if (!(leftExtent < rightMin || rightExtent < leftMin))
+                    {
+                        MessageBox.Show("错误: 两个文件的数据地址有重叠，不能合并。请调整偏移。");
+                        return;
+                    }
+                }
+
+                var merged = new Dictionary<uint, byte>();
+                if (leftMem != null)
+                {
+                    foreach (var kv in leftMem) merged[kv.Key] = kv.Value;
+                    // append left CRC 4 bytes
+                    if (leftMem.Count >= 0)
+                    {
+                        // write big-endian bytes at crcAddr..crcAddr+3
+                        merged[leftCrcAddr + 3] = (byte)((leftCrc >> 24) & 0xFF);
+                        merged[leftCrcAddr + 2] = (byte)((leftCrc >> 16) & 0xFF);
+                        merged[leftCrcAddr + 1] = (byte)((leftCrc >> 8) & 0xFF);
+                        merged[leftCrcAddr + 0] = (byte)(leftCrc & 0xFF);
+                    }
+                }
+                if (rightMem != null)
+                {
+                    if (checkBox_IOT != null && checkBox_IOT.Checked)
+                    {
+                        // 1. 数据区[min,max]连续写入，空洞补0xFF
+                        var keys = rightMem.Keys.OrderBy(k => k).ToArray();
+                        uint minAddr = keys.First();
+                        uint maxAddr = keys.Last();
+                        for (uint a = minAddr; a <= maxAddr; a++)
+                        {
+                            merged[a] = rightMem.ContainsKey(a) ? rightMem[a] : (byte)0xFF;
+                        }
+                        // 2. 128字节对齐补齐（第一个补齐字节0x1F，其余0xFF）
+                        uint dataLen = maxAddr - minAddr + 1;
+                        uint padNeeded = (uint)((128 - (dataLen % 128)) % 128);
+                        uint padStart = maxAddr + 1;
+                        if (padNeeded > 0)
+                        {
+                            merged[padStart] = 0x1F;
+                            for (uint i = 1; i < padNeeded; i++) merged[padStart + i] = 0xFF;
+                        }
+                        // 3. 追加4字节原始长度+4字节CRC（大端）
+                        uint afterPad = padStart + padNeeded;
+                        merged[afterPad + 3] = (byte)((dataLen >> 24) & 0xFF);
+                        merged[afterPad + 2] = (byte)((dataLen >> 16) & 0xFF);
+                        merged[afterPad + 1] = (byte)((dataLen >> 8) & 0xFF);
+                        merged[afterPad + 0] = (byte)(dataLen & 0xFF);
+                        merged[afterPad + 7] = (byte)((rightCrc >> 24) & 0xFF);
+                        merged[afterPad + 6] = (byte)((rightCrc >> 16) & 0xFF);
+                        merged[afterPad + 5] = (byte)((rightCrc >> 8) & 0xFF);
+                        merged[afterPad + 4] = (byte)(rightCrc & 0xFF);
+                    }
+                    else
+                    {
+                        foreach (var kv in rightMem) merged[kv.Key] = kv.Value;
+                        // append right CRC 4 bytes
+                        merged[rightCrcAddr + 3] = (byte)((rightCrc >> 24) & 0xFF);
+                        merged[rightCrcAddr + 2] = (byte)((rightCrc >> 16) & 0xFF);
+                        merged[rightCrcAddr + 1] = (byte)((rightCrc >> 8) & 0xFF);
+                        merged[rightCrcAddr + 0] = (byte)(rightCrc & 0xFF);
+                    }
+                }
+
+                // build default filename per spec
+                string project = (txtProject != null) ? txtProject.Text : string.Empty;
+                string stage = (txtStage != null) ? txtStage.Text : string.Empty;
+                string version = (txtVersion != null) ? txtVersion.Text : string.Empty;
+                uint addrForName = rightMem != null ? rightCrcAddr : (leftMem != null ? leftCrcAddr : 0);
+                ushort crcLow2 = (ushort)((rightCrc) & 0xFFFF);
+                string defaultName = string.Format("{0}_{1}_{2}_addr_{3:X8}_crc_{4:X4}.hex", project, stage, version, addrForName, crcLow2);
+
+                saveFileDialog1.FileName = defaultName;
+                if (saveFileDialog1.ShowDialog() != DialogResult.OK) return;
+
+                using (var fs = new System.IO.FileStream(saveFileDialog1.FileName, System.IO.FileMode.Create, System.IO.FileAccess.Write))
+                {
+                    IntelHexUtils.MemoryToHex(merged, fs);
+                }
+
+                MessageBox.Show("生成完成: " + saveFileDialog1.FileName);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("错误: " + ex.Message);
+            }
+        }
+
+        private void ComputeMemCrcAndAddr(string path, uint offset, out Dictionary<uint, byte> mem, out uint crc, out uint crcAddr)
+        {
+            uint tmp;
+            mem = LoadFileToMemory(path, offset);
+            crc = Crc32Jflash.Compute(mem);
+            uint maxAddr = (mem.Count == 0) ? offset : mem.Keys.Max();
+            tmp = 0x20 - (maxAddr % 0x20);
+            crcAddr = maxAddr + tmp; // inject CRC on its own line: previous line addr + 0x20
+        }
+
+        private Dictionary<uint, byte> LoadFileToMemory(string path, uint offset)
+        {
+            var ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
+            using (var fs = System.IO.File.OpenRead(path))
+            {
+                if (ext == ".bin") return IntelHexUtils.BinToMemory(fs, offset);
+                else if (ext == ".hex") return IntelHexUtils.HexToMemory(fs);
+                else throw new InvalidOperationException("不支持的文件类型: " + ext);
+            }
+        }
+
+        // Simple Intel HEX handling implemented here as nested helper
+        private static class IntelHexUtils
+        {
+            public static Dictionary<uint, byte> HexToMemory(System.IO.Stream stream)
+            {
+                var mem = new Dictionary<uint, byte>();
+                using (var sr = new System.IO.StreamReader(stream))
+                {
+                    uint baseAddr = 0;
+                    string line;
+                    while ((line = sr.ReadLine()) != null)
+                    {
+                        line = line.Trim();
+                        if (string.IsNullOrEmpty(line) || !line.StartsWith(":")) continue;
+                        var hex = line.Substring(1);
+                        var bytes = Enumerable.Range(0, hex.Length / 2).Select(i => Convert.ToByte(hex.Substring(i * 2, 2), 16)).ToArray();
+                        byte len = bytes[0];
+                        ushort addr = (ushort)((bytes[1] << 8) | bytes[2]);
+                        byte type = bytes[3];
+                        var data = bytes.Skip(4).Take(len).ToArray();
+                        if (type == 0x00)
+                        {
+                            uint a = baseAddr + addr;
+                            for (int i = 0; i < data.Length; i++) mem[a + (uint)i] = data[i];
+                        }
+                        else if (type == 0x04)
+                        {
+                            if (data.Length >= 2) baseAddr = (uint)((data[0] << 8) | data[1]) << 16;
+                        }
+                        else if (type == 0x01) break;
+                    }
+                }
+                return mem;
+            }
+
+            public static Dictionary<uint, byte> BinToMemory(System.IO.Stream stream, uint offset)
+            {
+                var mem = new Dictionary<uint, byte>();
+                int b;
+                uint addr = offset;
+                while ((b = stream.ReadByte()) != -1) mem[addr++] = (byte)b;
+                return mem;
+            }
+
+            public static void MemoryToHex(Dictionary<uint, byte> mem, System.IO.Stream outStream)
+            {
+                var addresses = mem.Keys.OrderBy(k => k).ToArray();
+                using (var sw = new System.IO.StreamWriter(outStream))
+                {
+                    uint currentExt = 0xFFFFFFFF;
+                    int idx = 0;
+                    while (idx < addresses.Length)
+                    {
+                        uint addr = addresses[idx];
+                        uint ext = addr >> 16;
+                        if (ext != currentExt)
+                        {
+                            // write extended linear address record
+                            var data = new byte[] { (byte)(ext >> 8), (byte)(ext & 0xFF) };
+                            sw.WriteLine(FormatRecord(2, 0, 0x04, data));
+                            currentExt = ext;
+                        }
+                        ushort recAddr = (ushort)(addr & 0xFFFF);
+                        var dataList = new List<byte>();
+                        uint cur = addr;
+                        while (dataList.Count < 16 && mem.ContainsKey(cur))
+                        {
+                            dataList.Add(mem[cur]);
+                            cur++;
+                        }
+                        if (dataList.Count == 0)
+                        {
+                            idx++; continue;
+                        }
+                        sw.WriteLine(FormatRecord((byte)dataList.Count, recAddr, 0x00, dataList.ToArray()));
+                        while (idx < addresses.Length && addresses[idx] < cur) idx++;
+                    }
+                    sw.WriteLine(FormatRecord(0, 0, 0x01, new byte[0]));
+                }
+            }
+
+            private static string FormatRecord(byte len, ushort addr, byte type, byte[] data)
+            {
+                var parts = new List<byte>();
+                parts.Add(len);
+                parts.Add((byte)(addr >> 8)); parts.Add((byte)(addr & 0xFF));
+                parts.Add(type);
+                if (data != null) parts.AddRange(data);
+                byte cs = 0;
+                foreach (var b in parts) cs += b;
+                cs = (byte)((~cs + 1) & 0xFF);
+                var hex = ":" + BitConverter.ToString(parts.ToArray()).Replace("-", string.Empty) + cs.ToString("X2");
+                return hex;
+            }
+        }
+    }
+}

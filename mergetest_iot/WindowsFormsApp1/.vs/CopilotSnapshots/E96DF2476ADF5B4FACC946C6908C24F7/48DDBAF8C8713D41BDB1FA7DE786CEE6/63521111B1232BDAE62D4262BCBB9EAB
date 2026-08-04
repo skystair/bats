@@ -1,0 +1,225 @@
+﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Data;
+using System.Drawing;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace WindowsFormsApp1
+{
+    public partial class Form1 : Form
+    {
+        private string leftPath;
+        private string rightPath;
+
+        public Form1()
+        {
+            InitializeComponent();
+        }
+
+        private void panelLeftDrop_DragEnter(object sender, DragEventArgs e)
+        {
+            if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy;
+        }
+
+        private void panelLeftDrop_DragDrop(object sender, DragEventArgs e)
+        {
+            var files = (string[])e.Data.GetData(DataFormats.FileDrop);
+            if (files?.Length > 0) LoadLeftFile(files[0]);
+        }
+
+        private void panelRightDrop_DragEnter(object sender, DragEventArgs e)
+        {
+            if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy;
+        }
+
+        private void panelRightDrop_DragDrop(object sender, DragEventArgs e)
+        {
+            var files = (string[])e.Data.GetData(DataFormats.FileDrop);
+            if (files?.Length > 0) LoadRightFile(files[0]);
+        }
+
+        private void btnLeftBrowse_Click(object sender, EventArgs e)
+        {
+            if (openFileDialog1.ShowDialog() == DialogResult.OK) LoadLeftFile(openFileDialog1.FileName);
+        }
+
+        private void btnRightBrowse_Click(object sender, EventArgs e)
+        {
+            if (openFileDialog1.ShowDialog() == DialogResult.OK) LoadRightFile(openFileDialog1.FileName);
+        }
+
+        private void nudLeftOffset_ValueChanged(object sender, EventArgs e)
+        {
+            // no-op; value read when loading bin
+        }
+
+        private void nudRightOffset_ValueChanged(object sender, EventArgs e)
+        {
+            // no-op
+        }
+
+        private void LoadLeftFile(string path)
+        {
+            leftPath = path;
+            lblLeftPath.Text = path;
+            UpdateGenerateEnabled();
+        }
+
+        private void LoadRightFile(string path)
+        {
+            rightPath = path;
+            lblRightPath.Text = path;
+            UpdateGenerateEnabled();
+        }
+
+        private void UpdateGenerateEnabled()
+        {
+            btnGenerate.Enabled = !string.IsNullOrEmpty(leftPath) || !string.IsNullOrEmpty(rightPath);
+        }
+
+        private void btnGenerate_Click(object sender, EventArgs e)
+        {
+            try
+            {
+                var merged = new Dictionary<uint, byte>();
+
+                if (!string.IsNullOrEmpty(leftPath))
+                {
+                    var mem = LoadFileToMemory(leftPath, (uint)nudLeftOffset.Value);
+                    foreach (var kv in mem) merged[kv.Key] = kv.Value;
+                }
+
+                if (!string.IsNullOrEmpty(rightPath))
+                {
+                    var mem = LoadFileToMemory(rightPath, (uint)nudRightOffset.Value);
+                    foreach (var kv in mem) merged[kv.Key] = kv.Value; // right overrides left
+                }
+
+                saveFileDialog1.FileName = "merged.hex";
+                if (saveFileDialog1.ShowDialog() != DialogResult.OK) return;
+
+                using (var fs = new System.IO.FileStream(saveFileDialog1.FileName, System.IO.FileMode.Create, System.IO.FileAccess.Write))
+                {
+                    IntelHexUtils.MemoryToHex(merged, fs);
+                }
+
+                MessageBox.Show("生成完成: " + saveFileDialog1.FileName);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("错误: " + ex.Message);
+            }
+        }
+
+        private Dictionary<uint, byte> LoadFileToMemory(string path, uint offset)
+        {
+            var ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
+            using (var fs = System.IO.File.OpenRead(path))
+            {
+                if (ext == ".bin") return IntelHexUtils.BinToMemory(fs, offset);
+                else if (ext == ".hex") return IntelHexUtils.HexToMemory(fs);
+                else throw new InvalidOperationException("不支持的文件类型: " + ext);
+            }
+        }
+
+        // Simple Intel HEX handling implemented here as nested helper
+        private static class IntelHexUtils
+        {
+            public static Dictionary<uint, byte> HexToMemory(System.IO.Stream stream)
+            {
+                var mem = new Dictionary<uint, byte>();
+                using (var sr = new System.IO.StreamReader(stream))
+                {
+                    uint baseAddr = 0;
+                    string line;
+                    while ((line = sr.ReadLine()) != null)
+                    {
+                        line = line.Trim();
+                        if (string.IsNullOrEmpty(line) || !line.StartsWith(":")) continue;
+                        var hex = line.Substring(1);
+                        var bytes = Enumerable.Range(0, hex.Length / 2).Select(i => Convert.ToByte(hex.Substring(i * 2, 2), 16)).ToArray();
+                        byte len = bytes[0];
+                        ushort addr = (ushort)((bytes[1] << 8) | bytes[2]);
+                        byte type = bytes[3];
+                        var data = bytes.Skip(4).Take(len).ToArray();
+                        if (type == 0x00)
+                        {
+                            uint a = baseAddr + addr;
+                            for (int i = 0; i < data.Length; i++) mem[a + (uint)i] = data[i];
+                        }
+                        else if (type == 0x04)
+                        {
+                            if (data.Length >= 2) baseAddr = (uint)((data[0] << 8) | data[1]) << 16;
+                        }
+                        else if (type == 0x01) break;
+                    }
+                }
+                return mem;
+            }
+
+            public static Dictionary<uint, byte> BinToMemory(System.IO.Stream stream, uint offset)
+            {
+                var mem = new Dictionary<uint, byte>();
+                int b;
+                uint addr = offset;
+                while ((b = stream.ReadByte()) != -1) mem[addr++] = (byte)b;
+                return mem;
+            }
+
+            public static void MemoryToHex(Dictionary<uint, byte> mem, System.IO.Stream outStream)
+            {
+                var addresses = mem.Keys.OrderBy(k => k).ToArray();
+                using (var sw = new System.IO.StreamWriter(outStream))
+                {
+                    uint currentExt = 0xFFFFFFFF;
+                    int idx = 0;
+                    while (idx < addresses.Length)
+                    {
+                        uint addr = addresses[idx];
+                        uint ext = addr >> 16;
+                        if (ext != currentExt)
+                        {
+                            // write extended linear address record
+                            var data = new byte[] { (byte)(ext >> 8), (byte)(ext & 0xFF) };
+                            sw.WriteLine(FormatRecord(2, 0, 0x04, data));
+                            currentExt = ext;
+                        }
+                        ushort recAddr = (ushort)(addr & 0xFFFF);
+                        var dataList = new List<byte>();
+                        uint cur = addr;
+                        while (dataList.Count < 16 && mem.ContainsKey(cur))
+                        {
+                            dataList.Add(mem[cur]);
+                            cur++;
+                        }
+                        if (dataList.Count == 0)
+                        {
+                            idx++; continue;
+                        }
+                        sw.WriteLine(FormatRecord((byte)dataList.Count, recAddr, 0x00, dataList.ToArray()));
+                        while (idx < addresses.Length && addresses[idx] < cur) idx++;
+                    }
+                    sw.WriteLine(FormatRecord(0, 0, 0x01, new byte[0]));
+                }
+            }
+
+            private static string FormatRecord(byte len, ushort addr, byte type, byte[] data)
+            {
+                var parts = new List<byte>();
+                parts.Add(len);
+                parts.Add((byte)(addr >> 8)); parts.Add((byte)(addr & 0xFF));
+                parts.Add(type);
+                if (data != null) parts.AddRange(data);
+                byte cs = 0;
+                foreach (var b in parts) cs += b;
+                cs = (byte)((~cs + 1) & 0xFF);
+                var hex = ":" + BitConverter.ToString(parts.ToArray()).Replace("-", string.Empty) + cs.ToString("X2");
+                return hex;
+            }
+        }
+    }
+}
