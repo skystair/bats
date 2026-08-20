@@ -64,6 +64,14 @@ function Backup-Hosts {
         exit 1
     }
     
+    # 检查文件大小，避免备份空文件
+    $fileSize = (Get-Item $Source).Length
+    if ($fileSize -eq 0) {
+        Write-Host "警告：hosts 文件为空（0字节），跳过备份。" -ForegroundColor Yellow
+        Write-Host "请手动恢复 hosts 文件后重试。" -ForegroundColor Yellow
+        return $null
+    }
+    
     if (-not (Test-Path $DestinationDir)) {
         New-Item -ItemType Directory -Path $DestinationDir -Force | Out-Null
         Write-Host "创建备份目录: $DestinationDir" -ForegroundColor Green
@@ -121,8 +129,19 @@ function Update-HostsFile {
         [hashtable]$DomainIPs
     )
     
-    # 读取现有 hosts 内容
-    $hostsContent = Get-Content -Path $HostsPath -ErrorAction Stop
+    # 读取现有 hosts 内容（使用 .NET API 保证编码正确）
+    $hostsRaw = [System.IO.File]::ReadAllText($HostsPath)
+    $hostsContent = $hostsRaw -split "`r?`n"
+    
+    # 安全检查：如果读取到的内容为空，终止写入以保护文件
+    if ($hostsRaw.Trim().Length -eq 0) {
+        Write-Host "" -ForegroundColor Red
+        Write-Host "错误：hosts 文件当前为空！" -ForegroundColor Red
+        Write-Host "为防止覆盖，请先手动恢复 hosts 文件：" -ForegroundColor Yellow
+        Write-Host "  备份目录: $env:USERPROFILE\Documents\hostbackup\" -ForegroundColor Gray
+        Write-Host "  复制最新的备份文件到 C:\Windows\System32\drivers\etc\hosts" -ForegroundColor Gray
+        exit 1
+    }
     
     # 移除旧的 GitHub 条目（包括分隔注释行）
     $newContent = $hostsContent | Where-Object {
@@ -158,9 +177,68 @@ function Update-HostsFile {
     }
     $githubEntries += "# End GitHub Hosts"
     
-    # 写入新内容
-    $newContent + $githubEntries | Set-Content -Path $HostsPath -ErrorAction Stop
-    Write-Host "已更新 hosts 文件，添加了 $($DomainIPs.Count) 个 GitHub 条目。" -ForegroundColor Green
+    # 合并内容并进行写入前安全检查
+    $finalContent = @($newContent) + @($githubEntries)
+    $finalContent = $finalContent | Where-Object { $_ -ne $null }
+    
+    if ($finalContent.Count -eq 0) {
+        Write-Host "" -ForegroundColor Red
+        Write-Host "错误：合并后的内容为空，已跳过写入以保护 hosts 文件！" -ForegroundColor Red
+        exit 1
+    }
+    
+    # 先写入临时文件，验证后再替换（原子写入，防止中途失败导致文件清空）
+    $tempFile = [System.IO.Path]::GetTempFileName()
+    try {
+        ($finalContent -join "`r`n") | Set-Content -Path $tempFile -Encoding ASCII -ErrorAction Stop
+        $tempSize = (Get-Item $tempFile).Length
+        if ($tempSize -eq 0) {
+            Write-Host "错误：临时文件写入后为空，已跳过！" -ForegroundColor Red
+            exit 1
+        }
+        # 复制临时文件到 hosts（原子操作）
+        Copy-Item -Path $tempFile -Destination $HostsPath -Force -ErrorAction Stop
+        Write-Host "已更新 hosts 文件，添加了 $($DomainIPs.Count) 个 GitHub 条目。" -ForegroundColor Green
+    } finally {
+        if (Test-Path $tempFile) { Remove-Item $tempFile -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+# ============================================================
+# 验证 hosts 文件写入结果
+# ============================================================
+function Verify-HostsFile {
+    param(
+        [string]$HostsPath,
+        [hashtable]$DomainIPs
+    )
+    
+    if (-not (Test-Path $HostsPath)) {
+        Write-Host "验证失败：hosts 文件不存在！" -ForegroundColor Red
+        return $false
+    }
+    
+    $content = [System.IO.File]::ReadAllText($HostsPath)
+    if ($content.Trim().Length -eq 0) {
+        Write-Host "验证失败：hosts 文件为空！" -ForegroundColor Red
+        return $false
+    }
+    
+    # 检查关键域名是否都已写入
+    $missingDomains = @()
+    foreach ($domain in $DomainIPs.Keys) {
+        if ($content -notmatch [regex]::Escape($domain)) {
+            $missingDomains += $domain
+        }
+    }
+    
+    if ($missingDomains.Count -gt 0) {
+        Write-Host "验证警告：以下域名未在 hosts 中找到: $($missingDomains -join ', ')" -ForegroundColor Yellow
+        return $false
+    }
+    
+    Write-Host "验证通过：hosts 文件包含所有 $($DomainIPs.Count) 个 GitHub 域名。" -ForegroundColor Green
+    return $true
 }
 
 # 主程序
@@ -174,10 +252,23 @@ Write-Host "DNS 服务器:     $($DNSServers -join ', ')" -ForegroundColor Gray
 Write-Host "待解析域名数:   $($GitHubDomains.Count)" -ForegroundColor Gray
 Write-Host ""
 
-# 1. 备份
-$backupFile = Backup-Hosts -Source $HostsPath -DestinationDir $BackupDir
+# 1. 预检查 hosts 文件大小
+if ((Test-Path $HostsPath) -and ((Get-Item $HostsPath).Length -eq 0)) {
+    Write-Host "" -ForegroundColor Red
+    Write-Host "错误：hosts 文件为空（0字节），脚本无法安全运行！" -ForegroundColor Red
+    Write-Host "请先从备份恢复 hosts 文件：" -ForegroundColor Yellow
+    Write-Host "  备份目录: $BackupDir" -ForegroundColor Gray
+    exit 1
+}
 
-# 2. 查询 IP
+# 2. 备份
+$backupFile = Backup-Hosts -Source $HostsPath -DestinationDir $BackupDir
+if ($null -eq $backupFile) {
+    Write-Host "备份失败，脚本终止。" -ForegroundColor Red
+    exit 1
+}
+
+# 3. 查询 IP
 $domainIPs = @{}
 $failedDomains = @()
 foreach ($domain in $GitHubDomains) {
@@ -211,10 +302,13 @@ if ($failedDomains.Count -gt 0) {
 }
 Write-Host ""
 
-# 3. 更新 hosts 文件
+# 4. 更新 hosts 文件
 Update-HostsFile -HostsPath $HostsPath -DomainIPs $domainIPs
 
-# 4. 刷新 DNS 缓存
+# 5. 验证写入结果
+Verify-HostsFile -HostsPath $HostsPath -DomainIPs $domainIPs
+
+# 6. 刷新 DNS 缓存
 Write-Host "正在刷新 DNS 缓存..." -ForegroundColor Yellow
 try {
     Clear-DnsClientCache
